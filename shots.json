@@ -1,0 +1,6 @@
+[
+  { "name": "1-match-action.jpg", "query": "?shot=action&seed=42" },
+  { "name": "2-rising-shot.jpg", "query": "?shot=rising&seed=42" },
+  { "name": "3-goal-celebration.jpg", "query": "?shot=goal&seed=42" },
+  { "name": "4-fulltime-summary.jpg", "query": "?shot=fulltime&seed=42" }
+]
