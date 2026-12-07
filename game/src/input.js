@@ -1,180 +1,85 @@
 // Unified keyboard + mouse input controller for Solstice XI.
-// Supports WASD/Arrows, Space/Click Shoot-or-Tackle, E Pass, R Through-Ball,
-// F/Right-Click Team Press, Q Player Switch, Shift Sprint, 1/2/3 Tactics, P Pause, M Mute.
+// WASD/Arrows Move, Space/Click Shoot or Tackle, E Pass, R Through-Ball,
+// F/Right-Click Press, Q/Tab Switch, Shift Sprint, 1-3 Tactics, T Formation, P Pause, M Mute.
 
 import { VIEW } from './config.js';
 
 export function createInput(canvas) {
-  const keysDown = new Set();
-  const keysJustPressed = new Set();
+  const down = new Set(), pressed = new Set();
+  let mx = VIEW.width * 0.5, my = VIEW.height * 0.5, active = false;
+  let lDown = false, rDown = false, lPress = false, rPress = false, clickPt = null;
 
-  let mouseX = VIEW.width * 0.5;
-  let mouseY = VIEW.height * 0.5;
-  let mouseActive = false;
-  let leftDown = false;
-  let rightDown = false;
-  let leftJustPressed = false;
-  let rightJustPressed = false;
-  let lastClickPoint = null;
-
-  function toLogicalCoords(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(rect.width / VIEW.width, rect.height / VIEW.height);
-    const drawW = VIEW.width * scale;
-    const drawH = VIEW.height * scale;
-    const offsetX = rect.left + (rect.width - drawW) * 0.5;
-    const offsetY = rect.top + (rect.height - drawH) * 0.5;
+  function toLogical(cx, cy) {
+    const r = canvas.getBoundingClientRect();
+    const sc = Math.min(r.width / VIEW.width, r.height / VIEW.height) || 1;
     return {
-      x: Math.max(0, Math.min(VIEW.width, (clientX - offsetX) / (scale || 1))),
-      y: Math.max(0, Math.min(VIEW.height, (clientY - offsetY) / (scale || 1))),
+      x: Math.max(0, Math.min(VIEW.width, (cx - (r.left + (r.width - VIEW.width * sc) * 0.5)) / sc)),
+      y: Math.max(0, Math.min(VIEW.height, (cy - (r.top + (r.height - VIEW.height * sc) * 0.5)) / sc)),
     };
   }
 
-  function onKeyDown(ev) {
-    const code = ev.code;
-    if (
-      code === 'Space' ||
-      code === 'ArrowUp' ||
-      code === 'ArrowDown' ||
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight' ||
-      code === 'Tab'
-    ) {
-      ev.preventDefault();
-    }
-    if (!keysDown.has(code)) {
-      keysJustPressed.add(code);
-    }
-    keysDown.add(code);
-  }
-
-  function onKeyUp(ev) {
-    keysDown.delete(ev.code);
-  }
-
-  function onMouseMove(ev) {
-    const pt = toLogicalCoords(ev.clientX, ev.clientY);
-    mouseX = pt.x;
-    mouseY = pt.y;
-    mouseActive = true;
-  }
-
-  function onMouseDown(ev) {
-    const pt = toLogicalCoords(ev.clientX, ev.clientY);
-    mouseX = pt.x;
-    mouseY = pt.y;
-    mouseActive = true;
-    if (ev.button === 0) {
-      leftDown = true;
-      leftJustPressed = true;
-      lastClickPoint = pt;
-    } else if (ev.button === 2) {
-      rightDown = true;
-      rightJustPressed = true;
-    }
-  }
-
-  function onMouseUp(ev) {
-    if (ev.button === 0) leftDown = false;
-    else if (ev.button === 2) rightDown = false;
-  }
-
-  function onContextMenu(ev) {
-    ev.preventDefault();
-  }
-
-  function onBlur() {
-    keysDown.clear();
-    keysJustPressed.clear();
-    leftDown = false;
-    rightDown = false;
-  }
-
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', onBlur);
-  canvas.addEventListener('mousemove', onMouseMove);
-  canvas.addEventListener('mousedown', onMouseDown);
-  window.addEventListener('mouseup', onMouseUp);
-  canvas.addEventListener('contextmenu', onContextMenu);
+  const preventCodes = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
+  window.addEventListener('keydown', (ev) => {
+    if (preventCodes.has(ev.code)) ev.preventDefault();
+    if (!down.has(ev.code)) pressed.add(ev.code);
+    down.add(ev.code);
+  });
+  window.addEventListener('keyup', (ev) => down.delete(ev.code));
+  window.addEventListener('blur', () => { down.clear(); pressed.clear(); lDown = false; rDown = false; });
+  canvas.addEventListener('mousemove', (ev) => { const p = toLogical(ev.clientX, ev.clientY); mx = p.x; my = p.y; active = true; });
+  canvas.addEventListener('mousedown', (ev) => {
+    const p = toLogical(ev.clientX, ev.clientY); mx = p.x; my = p.y; active = true;
+    if (ev.button === 0) { lDown = true; lPress = true; clickPt = p; }
+    else if (ev.button === 2) { rDown = true; rPress = true; }
+  });
+  window.addEventListener('mouseup', (ev) => { if (ev.button === 0) lDown = false; else if (ev.button === 2) rDown = false; });
+  canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
   function consumeMetaActions() {
-    const confirm = keysJustPressed.has('Enter') || keysJustPressed.has('Space');
-    const pause = keysJustPressed.has('KeyP') || keysJustPressed.has('Escape');
-    const mute = keysJustPressed.has('KeyM');
-    const click = lastClickPoint;
-    lastClickPoint = null;
-    return { confirm, pause, mute, click, mouseX, mouseY };
-  }
-
-  function sampleMatchControls(controlledPlayer) {
-    let moveX = 0;
-    let moveY = 0;
-    if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) moveX -= 1;
-    if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) moveX += 1;
-    if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) moveY -= 1;
-    if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) moveY += 1;
-
-    const moveLen = Math.hypot(moveX, moveY);
-    if (moveLen > 1) {
-      moveX /= moveLen;
-      moveY /= moveLen;
-    }
-
-    // Aim uses keyboard direction when pressed, or mouse pointer vector when hovering/clicking.
-    let aimX = moveX;
-    let aimY = moveY;
-    if (mouseActive && controlledPlayer && (leftDown || rightDown || moveLen < 0.1)) {
-      const dx = mouseX - controlledPlayer.x;
-      const dy = mouseY - controlledPlayer.y;
-      const d = Math.hypot(dx, dy);
-      if (d > 14) {
-        aimX = dx / d;
-        aimY = dy / d;
-      }
-    }
-
-    let mentalitySelect = null;
-    if (keysJustPressed.has('Digit1')) mentalitySelect = 0;
-    else if (keysJustPressed.has('Digit2')) mentalitySelect = 1;
-    else if (keysJustPressed.has('Digit3')) mentalitySelect = 2;
-
-    const snapshot = {
-      moveX,
-      moveY,
-      aimX,
-      aimY,
-      sprintHeld: keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'),
-      shootHeld: keysDown.has('Space') || leftDown,
-      shootPressed: keysJustPressed.has('Space') || leftJustPressed,
-      chipHeld: keysDown.has('KeyC'),
-      passPressed: keysJustPressed.has('KeyE') || keysJustPressed.has('KeyJ') || rightJustPressed,
-      throughPressed: keysJustPressed.has('KeyR') || keysJustPressed.has('KeyL'),
-      pressHeld: keysDown.has('KeyF') || keysDown.has('KeyK') || rightDown,
-      switchPressed: keysJustPressed.has('KeyQ') || keysJustPressed.has('Tab'),
-      mentalitySelect,
-      mouseX,
-      mouseY,
-      mouseActive,
+    const res = {
+      confirm: pressed.has('Enter') || pressed.has('Space'),
+      pause: pressed.has('KeyP') || pressed.has('Escape'),
+      mute: pressed.has('KeyM'),
+      click: clickPt, mouseX: mx, mouseY: my,
     };
-
-    keysJustPressed.clear();
-    leftJustPressed = false;
-    rightJustPressed = false;
-    return snapshot;
+    clickPt = null;
+    return res;
   }
 
-  function clearStepEdges() {
-    keysJustPressed.clear();
-    leftJustPressed = false;
-    rightJustPressed = false;
-    lastClickPoint = null;
+  function sampleMatchControls(controlled) {
+    let moveX = (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) - (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0);
+    let moveY = (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0) - (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0);
+    const mLen = Math.hypot(moveX, moveY);
+    if (mLen > 1) { moveX /= mLen; moveY /= mLen; }
+
+    let aimX = moveX, aimY = moveY;
+    if (active && controlled && (lDown || rDown || mLen < 0.1)) {
+      const dx = mx - controlled.x, dy = my - controlled.y, d = Math.hypot(dx, dy);
+      if (d > 14) { aimX = dx / d; aimY = dy / d; }
+    }
+
+    const snap = {
+      moveX, moveY, aimX, aimY,
+      sprintHeld: down.has('ShiftLeft') || down.has('ShiftRight'),
+      shootHeld: down.has('Space') || lDown,
+      shootPressed: pressed.has('Space') || lPress,
+      chipHeld: down.has('KeyC'),
+      passPressed: pressed.has('KeyE') || pressed.has('KeyJ') || rPress,
+      throughPressed: pressed.has('KeyR') || pressed.has('KeyL'),
+      pressHeld: down.has('KeyF') || down.has('KeyK') || rDown,
+      switchPressed: pressed.has('KeyQ') || pressed.has('Tab'),
+      mentalitySelect: pressed.has('Digit1') ? 0 : pressed.has('Digit2') ? 1 : pressed.has('Digit3') ? 2 : null,
+      formationCycle: pressed.has('KeyT'),
+      mouseX: mx, mouseY: my, mouseActive: active,
+    };
+    pressed.clear(); lPress = false; rPress = false;
+    return snap;
   }
 
   return {
     consumeMetaActions,
     sampleMatchControls,
-    clearStepEdges,
-    getPointer: () => ({ x: mouseX, y: mouseY, active: mouseActive }),
+    clearStepEdges: () => { pressed.clear(); lPress = false; rPress = false; clickPt = null; },
+    getPointer: () => ({ x: mx, y: my, active }),
   };
 }

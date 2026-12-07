@@ -1,13 +1,13 @@
-// Player stamina system: sprinting, pressing, and tackles drain energy while jogging
-// or off-ball positioning recovers it, rewarding passing moves over ball-chasing.
+// Player stamina economy: sprinting, coordinated pressing, and tackles drain reserves
+// while off-ball pacing and positional spacing recover energy to reward shaping moves.
 
 export const STAMINA = {
   max: 100,
-  sprintDrainPerSec: 26,
-  pressDrainPerSec: 15,
-  tackleCost: 16,
-  idleRecoverPerSec: 16,
-  jogRecoverPerSec: 7.5,
+  sprintDrainPerSec: 25,
+  pressDrainPerSec: 14,
+  tackleCost: 15,
+  idleRecoverPerSec: 17,
+  jogRecoverPerSec: 8,
   exhaustedThreshold: 18,
 };
 
@@ -58,5 +58,5 @@ export function staminaSpeedFactor(player) {
 
 export function staminaAccuracyPenalty(player) {
   const ratio = player.stamina / STAMINA.max;
-  return ratio > 0.35 ? 0 : (0.35 - ratio) * 0.45;
+  return ratio > 0.35 ? 0 : (0.35 - ratio) * 0.42;
 }
